@@ -12,6 +12,7 @@ import { LoadingState } from "@/components/shared/states";
 import { registerInitialCountAction } from "@/app/actions/movements";
 import { CATEGORIES } from "@/lib/constants";
 import { cn, formatBRL, formatNumber, newKey, variantLabel } from "@/lib/utils";
+import { visivelNaLista } from "@/lib/ocultos";
 import type { StockRow } from "@/types";
 
 const DRAFT_KEY = "estoque-bia:contagem-inicial:v1";
@@ -83,6 +84,7 @@ function CountTableInner({ variants }: { variants: StockRow[] }) {
     const tokens = norm(search.trim()).split(/\s+/).filter(Boolean);
     return variants.filter((v) => {
       if (categoria && v.categoria !== categoria) return false;
+      if (!visivelNaLista(v, search)) return false;
       const counted = v.estoque > 0 && !unlocked.has(v.variant_id);
       if (mode === "pendentes" && counted && !qty[v.variant_id]) return false;
       if (tokens.length === 0) return true;

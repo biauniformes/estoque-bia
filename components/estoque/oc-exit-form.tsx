@@ -14,6 +14,7 @@ import { cn, formatNumber, newKey, normalizeOc, variantLabel } from "@/lib/utils
 import { REASON_LABELS } from "@/lib/constants";
 import { EMPRESAS, SEM_EMPRESA, empresaDe, empresaLabel } from "@/lib/empresas";
 import { SECOES, secaoDe } from "@/lib/secoes";
+import { visivelNaLista } from "@/lib/ocultos";
 import type { StockRow } from "@/types";
 
 type Line = { id: string; qty: string };
@@ -95,6 +96,7 @@ export function OcExitForm({ variants, isAdmin, podeAjuste, initialVariantId }: 
         const t = tags.get(v.variant_id)!;
         if (empresa && t.empresa !== empresa) return false;
         if (secao && t.secao !== secao) return false;
+        if (!visivelNaLista(v, search)) return false;
         if (tokens.length === 0) return true;
         const hay = norm(`${v.produto} ${v.codigo} ${v.sku}`);
         return tokens.every((tk) => hay.includes(tk));

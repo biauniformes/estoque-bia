@@ -14,6 +14,7 @@ import { cn, formatNumber, newKey } from "@/lib/utils";
 import { EMPRESAS, SEM_EMPRESA, empresaDe, empresaLabel } from "@/lib/empresas";
 import { SECOES, secaoDe } from "@/lib/secoes";
 import { agruparPorModelo, filtrarPorTexto, tamanhoDe, type GrupoModelo } from "@/lib/modelos";
+import { visivelNaLista } from "@/lib/ocultos";
 import type { StockRow } from "@/types";
 
 type Line = { id: string; qty: string };
@@ -91,7 +92,7 @@ export function EntradaForm({ variants, initialVariantId }: { variants: StockRow
     if (!listOpen) return [];
     const filtrados = filtrarPorTexto(variants, search).filter((v) => {
       const t = tags.get(v.variant_id)!;
-      return (!empresa || t.empresa === empresa) && (!secao || t.secao === secao);
+      return (!empresa || t.empresa === empresa) && (!secao || t.secao === secao) && visivelNaLista(v, search);
     });
     return agruparPorModelo(filtrados);
   }, [listOpen, search, empresa, secao, variants, tags]);

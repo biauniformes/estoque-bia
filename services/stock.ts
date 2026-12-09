@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { PAGE_SIZE } from "@/lib/constants";
 import { applyBusca } from "@/lib/utils";
 import { applyEmpresa, parseEmpresa } from "@/lib/empresas";
+import { filtroOcultosPostgrest } from "@/lib/ocultos";
 import type { StockRow } from "@/types";
 
 export type StockFilters = { q?: string; categoria?: string; empresa?: string; cor?: string; tamanho?: string; status?: string; page?: number };
@@ -15,6 +16,8 @@ export async function listStock(f: StockFilters, pageSize = PAGE_SIZE) {
   const page = f.page ?? 1;
   let query = supabase.from("stock_overview").select("*", { count: "exact" }).eq("ativo", true);
   if (f.q) query = applyBusca(query, f.q);
+  const ocultos = filtroOcultosPostgrest(f.q);
+  if (ocultos) query = query.or(ocultos);
   if (f.categoria) query = query.eq("categoria", f.categoria);
   query = applyEmpresa(query, parseEmpresa(f.empresa));
   if (f.cor) query = query.eq("cor", f.cor);
