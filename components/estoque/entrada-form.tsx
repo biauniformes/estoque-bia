@@ -12,7 +12,6 @@ import { registerEntradaLoteAction, type EntradaLoteResult } from "@/app/actions
 import { ENTRADA_REASONS } from "@/lib/constants";
 import { cn, formatNumber, newKey } from "@/lib/utils";
 import { EMPRESAS, SEM_EMPRESA, empresaDe, empresaLabel } from "@/lib/empresas";
-import { SECOES, secaoDe } from "@/lib/secoes";
 import { agruparPorModelo, filtrarPorTexto, tamanhoDe, type GrupoModelo } from "@/lib/modelos";
 import { visivelNaLista } from "@/lib/ocultos";
 import type { StockRow } from "@/types";
@@ -56,7 +55,6 @@ export function EntradaForm({ variants, initialVariantId }: { variants: StockRow
   const [showObs, setShowObs] = React.useState(false);
   const [search, setSearch] = React.useState("");
   const [empresa, setEmpresa] = React.useState("");
-  const [secao, setSecao] = React.useState("");
   const [overrides, setOverrides] = React.useState<Record<string, number>>({});
   const [confirmOpen, setConfirmOpen] = React.useState(false);
   const [pending, setPending] = React.useState(false);
@@ -81,10 +79,10 @@ export function EntradaForm({ variants, initialVariantId }: { variants: StockRow
   };
 
   const tags = React.useMemo(
-    () => new Map(variants.map((v) => [v.variant_id, { empresa: empresaDe(v.produto) as string, secao: secaoDe(v.produto) as string }])),
+    () => new Map(variants.map((v) => [v.variant_id, { empresa: empresaDe(v.produto) as string }])),
     [variants],
   );
-  const filtering = Boolean(empresa || secao);
+  const filtering = Boolean(empresa);
   const listOpen = Boolean(search.trim()) || filtering;
 
   /** Resultados agrupados por modelo: todos os tamanhos de cada modelo juntos, sem corte por quantidade de peças. */
@@ -92,10 +90,10 @@ export function EntradaForm({ variants, initialVariantId }: { variants: StockRow
     if (!listOpen) return [];
     const filtrados = filtrarPorTexto(variants, search).filter((v) => {
       const t = tags.get(v.variant_id)!;
-      return (!empresa || t.empresa === empresa) && (!secao || t.secao === secao) && visivelNaLista(v, search);
+      return (!empresa || t.empresa === empresa) && visivelNaLista(v, search);
     });
     return agruparPorModelo(filtrados);
-  }, [listOpen, search, empresa, secao, variants, tags]);
+  }, [listOpen, search, empresa, variants, tags]);
   const gruposVisiveis = grupos.slice(0, MAX_GRUPOS);
   const totalItens = grupos.reduce((s, g) => s + g.itens.length, 0);
 
@@ -120,7 +118,6 @@ export function EntradaForm({ variants, initialVariantId }: { variants: StockRow
   function finishPicking() {
     setSearch("");
     setEmpresa("");
-    setSecao("");
     const primeiro = rows.find((r) => r.n < 1);
     if (primeiro) setTimeout(() => inputs.current[primeiro.id]?.focus(), 0);
   }
@@ -276,19 +273,6 @@ export function EntradaForm({ variants, initialVariantId }: { variants: StockRow
               ))}
             </div>
           </div>
-          <div>
-            <p className="mb-1.5 text-xs font-extrabold uppercase tracking-wide text-slate-500">Seção</p>
-            <div className="flex flex-wrap gap-2">
-              <FilterChip active={secao === ""} onClick={() => setSecao("")}>
-                Todas
-              </FilterChip>
-              {SECOES.map((s) => (
-                <FilterChip key={s.value} active={secao === s.value} onClick={() => setSecao(s.value)}>
-                  {s.label}
-                </FilterChip>
-              ))}
-            </div>
-          </div>
         </div>
 
         <div className="relative mt-3">
@@ -298,7 +282,7 @@ export function EntradaForm({ variants, initialVariantId }: { variants: StockRow
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar peça (ex.: camiseta pv mc orbenk azul) — ou escolha empresa e seção acima"
+            placeholder="Buscar peça (ex.: camiseta pv mc orbenk azul) — ou escolha a empresa acima"
             aria-label="Buscar peça para adicionar"
             autoComplete="off"
             className="h-14 w-full rounded-2xl border-2 border-slate-300 bg-white pl-12 pr-4 text-lg placeholder:text-slate-400 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-orange-200"
