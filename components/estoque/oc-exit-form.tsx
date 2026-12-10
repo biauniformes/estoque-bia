@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Check, CheckCircle2, ClipboardPaste, ListPlus, Search, Trash2 } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle2, ClipboardPaste, Plus, Search, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input, Textarea } from "@/components/ui/input";
@@ -15,13 +15,14 @@ import { REASON_LABELS } from "@/lib/constants";
 import { EMPRESAS, SEM_EMPRESA, empresaDe, empresaLabel } from "@/lib/empresas";
 import { SECOES, secaoDe } from "@/lib/secoes";
 import { visivelNaLista } from "@/lib/ocultos";
+import { agruparPorModelo, filtrarPorTexto, tamanhoDe, type GrupoModelo } from "@/lib/modelos";
 import type { StockRow } from "@/types";
 
 type Line = { id: string; qty: string };
 
 const EMPRESA_CHIPS = [...EMPRESAS, SEM_EMPRESA] as const;
 
-const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const MAX_GRUPOS = 30;
 
 /** "100.301.00 20" / "100.301.00;20" / "100.301.00<TAB>20" / "100.301.00 x 20" → {code, qty} */
 function parseLine(line: string): { code: string; qty: number } | null {
@@ -74,6 +75,7 @@ export function OcExitForm({ variants, isAdmin, podeAjuste, initialVariantId }: 
 
   const byId = React.useMemo(() => new Map(variants.map((v) => [v.variant_id, v])), [variants]);
   const byCode = React.useMemo(() => new Map(variants.map((v) => [v.codigo.toUpperCase(), v])), [variants]);
+  const order = React.useMemo(() => new Map(variants.map((v, i) => [v.variant_id, i])), [variants]);
   const stockOf = (v: StockRow) => overrides[v.variant_id] ?? v.estoque;
 
   const touch = () => {
@@ -88,23 +90,20 @@ export function OcExitForm({ variants, isAdmin, podeAjuste, initialVariantId }: 
   );
   const filtering = Boolean(empresa || secao);
 
-  const allMatches = React.useMemo(() => {
-    const tokens = norm(search.trim()).split(/\s+/).filter(Boolean);
-    if (tokens.length === 0 && !empresa && !secao) return [];
-    return variants
-      .filter((v) => {
-        const t = tags.get(v.variant_id)!;
-        if (empresa && t.empresa !== empresa) return false;
-        if (secao && t.secao !== secao) return false;
-        if (!visivelNaLista(v, search)) return false;
-        if (tokens.length === 0) return true;
-        const hay = norm(`${v.produto} ${v.codigo} ${v.sku}`);
-        return tokens.every((tk) => hay.includes(tk));
-      })
-      .slice(0, 300);
-  }, [search, empresa, secao, variants, tags]);
-  const matches = allMatches.slice(0, filtering ? 120 : 40);
   const listOpen = Boolean(search.trim()) || filtering;
+
+  /** Resultados agrupados por modelo: todos os tamanhos de cada modelo juntos, sem corte por quantidade de peças. */
+  const grupos = React.useMemo<GrupoModelo[]>(() => {
+    if (!listOpen) return [];
+    const filtrados = filtrarPorTexto(variants, search).filter((v) => {
+      const t = tags.get(v.variant_id)!;
+      return (!empresa || t.empresa === empresa) && (!secao || t.secao === secao) && visivelNaLista(v, search);
+    });
+    return agruparPorModelo(filtrados);
+  }, [listOpen, search, empresa, secao, variants, tags]);
+  const gruposVisiveis = grupos.slice(0, MAX_GRUPOS);
+  const totalItens = grupos.reduce((n, g) => n + g.itens.length, 0);
+  const has = (id: string) => lines.some((l) => l.id === id);
 
   function focusQty(id: string) {
     setTimeout(() => {
@@ -113,26 +112,20 @@ export function OcExitForm({ variants, isAdmin, podeAjuste, initialVariantId }: 
     }, 0);
   }
 
-  /** Enter na busca: adiciona e vai direto para a quantidade (fluxo de teclado). */
-  function addItem(id: string) {
-    touch();
-    setLines((prev) => (prev.some((l) => l.id === id) ? prev : [...prev, { id, qty: "" }]));
-    setSearch("");
-    focusQty(id);
-  }
-
   /** Clique na lista: marca/desmarca e mantém a busca aberta para escolher outras peças. */
   function toggleItem(id: string) {
     touch();
     setLines((prev) => (prev.some((l) => l.id === id) ? prev.filter((l) => l.id !== id) : [...prev, { id, qty: "" }]));
   }
 
-  function addAllMatches() {
+  function toggleGroup(g: GrupoModelo) {
     touch();
     setLines((prev) => {
-      const have = new Set(prev.map((l) => l.id));
-      const novos = allMatches.filter((v) => !have.has(v.variant_id)).slice(0, 100).map((v) => ({ id: v.variant_id, qty: "" }));
-      return [...prev, ...novos];
+      const ids = g.itens.map((v) => v.variant_id);
+      const todos = ids.every((id) => prev.some((l) => l.id === id));
+      if (todos) return prev.filter((l) => !ids.includes(l.id));
+      const tem = new Set(prev.map((l) => l.id));
+      return [...prev, ...ids.filter((id) => !tem.has(id)).map((id) => ({ id, qty: "" }))];
     });
   }
 
@@ -191,7 +184,8 @@ export function OcExitForm({ variants, isAdmin, podeAjuste, initialVariantId }: 
   const ocClean = normalizeOc(ocEfetiva);
   const rows = lines
     .map((l) => ({ ...l, v: byId.get(l.id)!, n: parseInt(l.qty || "0", 10) || 0 }))
-    .filter((l) => l.v);
+    .filter((l) => l.v)
+    .sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0)); // mesma ordem do catálogo: modelo e tamanhos PP…G5
   const pecas = rows.reduce((s, r) => s + r.n, 0);
   const semQtd = rows.filter((r) => r.n < 1).length;
   const faltando = rows.filter((r) => r.n > stockOf(r.v));
@@ -421,13 +415,7 @@ export function OcExitForm({ variants, isAdmin, podeAjuste, initialVariantId }: 
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && matches[0]) {
-                e.preventDefault();
-                addItem(matches[0].variant_id);
-              }
-            }}
-            placeholder="Buscar peças (nome ou código) — ou escolha empresa e seção acima"
+            placeholder="Buscar peça (ex.: camiseta pv mc orbenk azul) — ou escolha empresa e seção acima"
             aria-label="Buscar peça para adicionar"
             autoComplete="off"
             className="h-14 w-full rounded-2xl border-2 border-slate-300 bg-white pl-12 pr-4 text-lg placeholder:text-slate-400 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-orange-200"
@@ -437,53 +425,55 @@ export function OcExitForm({ variants, isAdmin, podeAjuste, initialVariantId }: 
           <div className="mt-2 overflow-hidden rounded-2xl border-2 border-slate-200">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2">
               <p className="text-sm text-slate-600">
-                <strong>{formatNumber(allMatches.length)}</strong> encontradas ·{" "}
-                <strong>{formatNumber(allMatches.filter((v) => lines.some((l) => l.id === v.variant_id)).length)}</strong> na lista
-                {allMatches.length > matches.length && <> · mostrando {matches.length} (refine a busca para ver as outras)</>}
+                <strong>{formatNumber(grupos.length)}</strong> {grupos.length === 1 ? "modelo" : "modelos"} · {formatNumber(totalItens)} peças ·{" "}
+                <strong>{formatNumber(grupos.reduce((n, g) => n + g.itens.filter((v) => has(v.variant_id)).length, 0))}</strong> na lista
+                {grupos.length > gruposVisiveis.length && <> · mostrando {gruposVisiveis.length} (refine a busca para ver os outros)</>}
               </p>
-              <div className="flex gap-2">
-                {allMatches.length > 1 && (
-                  <Button type="button" size="sm" variant="outline" onClick={addAllMatches}>
-                    <ListPlus className="h-4 w-4" aria-hidden /> Adicionar todas ({formatNumber(Math.min(allMatches.length, 100))})
-                  </Button>
-                )}
-                <Button type="button" size="sm" onClick={finishPicking}>
-                  Concluir
-                </Button>
-              </div>
+              <Button type="button" size="sm" onClick={finishPicking}>
+                Concluir
+              </Button>
             </div>
-            <ul className="max-h-96 divide-y divide-slate-100 overflow-y-auto" role="listbox" aria-multiselectable="true" aria-label="Peças encontradas">
-              {matches.length === 0 && <li className="px-4 py-4 text-slate-500">Nenhuma peça encontrada{search.trim() ? <> para “{search}”</> : null}.</li>}
-              {matches.map((v) => {
-                const jaTem = lines.some((l) => l.id === v.variant_id);
+            <ul className="max-h-[28rem] divide-y divide-slate-100 overflow-y-auto" aria-label="Modelos encontrados">
+              {gruposVisiveis.length === 0 && <li className="px-4 py-4 text-slate-500">Nenhuma peça encontrada{search.trim() ? <> para “{search}”</> : null}.</li>}
+              {gruposVisiveis.map((g) => {
+                const marcadas = g.itens.filter((v) => has(v.variant_id)).length;
+                const todas = marcadas === g.itens.length;
                 return (
-                  <li key={v.variant_id} role="option" aria-selected={jaTem}>
-                    <button
-                      type="button"
-                      onClick={() => toggleItem(v.variant_id)}
-                      className={cn("flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left hover:bg-orange-50", jaTem && "bg-orange-50")}
-                    >
-                      <span
-                        className={cn(
-                          "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-2",
-                          jaTem ? "border-brand bg-brand text-black" : "border-slate-300 bg-white text-transparent",
-                        )}
-                        aria-hidden
-                      >
-                        <Check className="h-5 w-5" />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block font-bold">
-                          {v.produto}
-                          {variantLabel(v.cor, v.tamanho) && <span className="ml-2 font-normal text-slate-500">{variantLabel(v.cor, v.tamanho)}</span>}
-                        </span>
-                        <span className="font-mono text-xs text-slate-500">{v.codigo}</span>
-                      </span>
-                      <span className="shrink-0 text-right text-sm">
-                        <span className={cn("font-bold tabular-nums", stockOf(v) === 0 ? "text-red-600" : "text-slate-700")}>{formatNumber(stockOf(v))} em estoque</span>
-                        {jaTem && <span className="block text-xs font-semibold text-orange-700">na lista</span>}
-                      </span>
-                    </button>
+                  <li key={g.prefixo} className="px-4 py-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-bold">{g.nome}</p>
+                        <p className="font-mono text-xs text-slate-500">{g.prefixo}</p>
+                      </div>
+                      <Button type="button" size="sm" variant="outline" onClick={() => toggleGroup(g)}>
+                        {todas ? <><Trash2 className="h-4 w-4" aria-hidden /> Tirar todos</> : <><Plus className="h-4 w-4" aria-hidden /> Todos os tamanhos ({g.itens.length})</>}
+                      </Button>
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {g.itens.map((v) => {
+                        const on = has(v.variant_id);
+                        const est = stockOf(v);
+                        return (
+                          <button
+                            key={v.variant_id}
+                            type="button"
+                            aria-pressed={on}
+                            onClick={() => toggleItem(v.variant_id)}
+                            title={`${v.codigo} · ${formatNumber(est)} em estoque`}
+                            className={cn(
+                              "min-h-14 min-w-16 rounded-xl border-2 px-3 py-1 text-center transition-colors active:scale-95",
+                              on ? "border-brand bg-brand text-black" : "border-slate-300 bg-white text-slate-800 hover:border-brand hover:bg-orange-50",
+                            )}
+                          >
+                            <span className="flex items-center justify-center gap-1 text-base font-extrabold leading-tight">
+                              {on && <Check className="h-4 w-4" aria-hidden />}
+                              {tamanhoDe(v, g.nome)}
+                            </span>
+                            <span className={cn("block text-xs font-semibold tabular-nums", on ? "opacity-80" : est === 0 ? "text-red-600" : "text-slate-500")}>{formatNumber(est)} un.</span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </li>
                 );
               })}
@@ -493,7 +483,7 @@ export function OcExitForm({ variants, isAdmin, podeAjuste, initialVariantId }: 
 
         {rows.length === 0 ? (
           <p className="mt-6 rounded-2xl border-2 border-dashed border-slate-300 py-10 text-center text-slate-500">
-            Nenhuma peça ainda. Busque acima ou cole uma lista de códigos.
+            Nenhuma peça ainda. Busque acima, toque nos tamanhos que saíram ou cole uma lista de códigos.
           </p>
         ) : (
           <div className="mt-4 overflow-x-auto">
