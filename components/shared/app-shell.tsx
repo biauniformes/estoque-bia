@@ -22,13 +22,15 @@ import {
   Users,
   Home,
   Scale,
+  Building2,
+  CalendarClock,
   type LucideIcon,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { ROLE_LABELS, type Role } from "@/lib/constants";
 
-type NavItem = { href: string; label: string; icon: LucideIcon; admin?: boolean; accent?: "entrada" | "saida"; tambem?: string[] };
+type NavItem = { href: string; label: string; icon: LucideIcon; admin?: boolean; clientes?: boolean; accent?: "entrada" | "saida"; tambem?: string[] };
 
 const NAV: NavItem[] = [
   { href: "/", label: "Início", icon: Home },
@@ -42,6 +44,8 @@ const NAV: NavItem[] = [
   { href: "/movimentacoes", label: "Movimentações", icon: ClipboardList },
   { href: "/produtos", label: "Produtos", icon: Shirt, admin: true },
   { href: "/ocs", label: "OCs", icon: FileText, admin: true },
+  { href: "/prazos", label: "Prazos de entrega", icon: CalendarClock, clientes: true },
+  { href: "/clientes", label: "Clientes", icon: Building2, clientes: true },
   { href: "/exequibilidade", label: "Exequibilidade", icon: Scale, admin: true },
   { href: "/contagem", label: "Contagem inicial", icon: ClipboardCheck, admin: true },
   { href: "/relatorios", label: "Relatórios", icon: FileSpreadsheet },
@@ -64,11 +68,13 @@ function Brand() {
 }
 
 function NavList({ role, onNavigate }: { role: Role; onNavigate?: () => void }) {
-  const pathname = usePathname();
   // Expedição: só Início, Estoque e Saída · Corte: só Início, Estoque e Para talhar
   const EXPEDICAO = ["/", "/estoque", "/saida-oc", "/consolidacao"];
   const CORTE = ["/", "/estoque", "/talhar", "/talhacao"];
+  // Comercial: só Clientes e Prazos · Clientes/Prazos: só Administrador e Comercial
+  if (role === "comercial") return <NavLinks items={NAV.filter((i) => i.clientes)} onNavigate={onNavigate} />;
   const items = NAV.filter((i) => !i.admin || role === "admin")
+    .filter((i) => !i.clientes || role === "admin")
     .filter((i) => !(role === "admin" && i.href === "/"))
     .filter((i) => role !== "expedicao" || EXPEDICAO.includes(i.href))
     .filter((i) => role !== "corte" || CORTE.includes(i.href))
@@ -78,6 +84,11 @@ function NavList({ role, onNavigate }: { role: Role; onNavigate?: () => void }) 
     // admin/operador: um botão só (Talhação) com as abas Para talhar e Histórico; o lançamento fica para o perfil Corte
     .filter((i) => role === "corte" ? true : i.href !== "/talhacao" && i.href !== "/talhacao/historico")
     .map((i): NavItem => (i.href === "/talhar" && role !== "corte" ? { ...i, label: "Talhação", tambem: ["/talhacao/historico"] } : i));
+  return <NavLinks items={items} onNavigate={onNavigate} />;
+}
+
+function NavLinks({ items, onNavigate }: { items: NavItem[]; onNavigate?: () => void }) {
+  const pathname = usePathname();
   return (
     <nav aria-label="Menu principal" className="flex flex-col gap-1.5">
       {items.map((item) => {

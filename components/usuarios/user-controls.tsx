@@ -46,6 +46,7 @@ export function CreateUserDialog() {
                   <option value="operator">{ROLE_LABELS.operator}</option>
                   <option value="expedicao">{ROLE_LABELS.expedicao}</option>
                   <option value="corte">{ROLE_LABELS.corte}</option>
+                  <option value="comercial">{ROLE_LABELS.comercial}</option>
                   <option value="admin">{ROLE_LABELS.admin}</option>
                 </Select>
               </Field>
@@ -94,6 +95,7 @@ export function RoleSelect({ userId, role, disabled }: { userId: string; role: R
       <option value="operator">{ROLE_LABELS.operator}</option>
       <option value="expedicao">{ROLE_LABELS.expedicao}</option>
       <option value="corte">{ROLE_LABELS.corte}</option>
+      <option value="comercial">{ROLE_LABELS.comercial}</option>
       <option value="admin">{ROLE_LABELS.admin}</option>
     </Select>
   );

@@ -14,10 +14,25 @@ export const getCurrentProfile = cache(async (): Promise<Profile | null> => {
   return (data as Profile | null) ?? null;
 });
 
-export async function requireUser(): Promise<Profile> {
+/** Perfis que usam a área de Clientes e Prazos. */
+export const podeClientes = (role: string) => role === "admin" || role === "comercial";
+
+/**
+ * Usuário logado e ativo. O perfil Comercial só usa Clientes e Prazos: qualquer outra tela
+ * (estoque, entrada, saída…) manda para o painel de prazos.
+ */
+export async function requireUser(opts: { permitirComercial?: boolean } = {}): Promise<Profile> {
   const profile = await getCurrentProfile();
   if (!profile) redirect("/login");
   if (!profile.ativo) redirect("/auth/inactive");
+  if (profile.role === "comercial" && !opts.permitirComercial) redirect("/prazos");
+  return profile;
+}
+
+/** Área de Clientes, orçamentos e prazos: Administrador e Comercial. */
+export async function requireClientes(): Promise<Profile> {
+  const profile = await requireUser({ permitirComercial: true });
+  if (!podeClientes(profile.role)) redirect("/");
   return profile;
 }
 
